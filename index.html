@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zmaaura - Machined Sound Recorder</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;500;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0a0a0b;
+            --metal-dark: #161618;
+            --metal-light: #2a2a2d;
+            --accent-red: #ff3e3e;
+            --accent-glow: rgba(255, 62, 62, 0.4);
+            --accent-green: #3eff6e;
+            --baffle-width: 3px;
+            --surface-gradient: linear-gradient(145deg, #222, #0a0a0a);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg);
+            color: #fff;
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 40px 16px 60px;
+            overflow-y: auto;
+        }
+
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+
+        .permission-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.96);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 1000;
+            backdrop-filter: blur(30px);
+            transition: opacity .6s, visibility .6s;
+        }
+        .permission-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+        .perm-card { text-align: center; max-width: 380px; padding: 48px 32px; }
+
+        .perm-icon {
+            width: 80px; height: 80px; margin: 0 auto 24px;
+            background: var(--surface-gradient);
+            border: 2px solid #333; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            animation: breathe 3s ease-in-out infinite;
+        }
+        @keyframes breathe {
+            0%,100% { box-shadow: 0 0 0 0 rgba(255,62,62,0); }
+            50% { box-shadow: 0 0 30px 5px rgba(255,62,62,0.15); }
+        }
+        .perm-icon svg { width: 32px; height: 32px; fill: var(--accent-red); }
+
+        .perm-card h2 {
+            font-size: 18px; font-weight: 800; letter-spacing: 2px;
+            text-transform: uppercase; margin-bottom: 12px; color: #eee;
+        }
+        .perm-card p { font-size: 13px; color: #666; line-height: 1.7; margin-bottom: 32px; }
+
+        .perm-btn {
+            background: var(--accent-red); color: #fff; border: none;
+            padding: 14px 36px; font-size: 12px; font-weight: 800;
+            letter-spacing: 2px; text-transform: uppercase; cursor: pointer;
+            border-radius: 2px; transition: all .2s;
+            font-family: 'Inter', sans-serif;
+        }
+        .perm-btn:hover { background: #ff5555; box-shadow: 0 0 40px var(--accent-glow); }
+
+        .perm-error {
+            color: var(--accent-red); font-size: 11px; margin-top: 20px;
+            display: none; line-height: 1.5;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .recorder-chassis {
+            position: relative;
+            width: 100%; max-width: 440px;
+            padding: clamp(20px, 5vw, 40px);
+            background: var(--surface-gradient);
+            border-radius: 4px; border: 1px solid #333;
+            box-shadow: 0 30px 60px rgba(0,0,0,0.8), inset 0 1px 1px rgba(255,255,255,0.08);
+            display: flex; flex-direction: column;
+            gap: clamp(20px, 4vw, 32px);
+            animation: slideUp .8s cubic-bezier(.16,1,.3,1);
+        }
+
+        .screw {
+            position: absolute; width: 8px; height: 8px;
+            background: radial-gradient(circle at 30% 30%, #444, #111);
+            border-radius: 50%; box-shadow: 1px 1px 2px rgba(0,0,0,.8);
+        }
+        .s-tl { top: 12px; left: 12px; }
+        .s-tr { top: 12px; right: 12px; }
+        .s-bl { bottom: 12px; left: 12px; }
+        .s-br { bottom: 12px; right: 12px; }
+
+        .brand-mark {
+            position: absolute;
+            top: clamp(24px, 5vw, 40px);
+            left: clamp(24px, 5vw, 40px);
+            font-size: 8px; font-weight: 800;
+            letter-spacing: 4px; color: #3a3a3a;
+            text-transform: uppercase;
+        }
+
+        .baffle-container {
+            position: relative;
+            height: clamp(100px, 22vw, 180px);
+            background: #000; border: 2px solid #000;
+            border-radius: 2px; overflow: hidden;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: inset 0 0 30px rgba(0,0,0,1);
+        }
+
+        .baffle-ribs {
+            display: flex; gap: 1.5px;
+            width: 100%; height: 100%;
+            padding: 0 8px;
+            align-items: center; justify-content: center;
+        }
+
+        .rib {
+            flex: 1; max-width: 5px; min-width: 1.5px;
+            height: 12%;
+            background: linear-gradient(to bottom, #444, #777, #444);
+            border-radius: 1px;
+            transition: height .06s ease-out;
+            box-shadow: 1px 0 3px rgba(0,0,0,.5);
+            opacity: .5;
+        }
+        .rib.active {
+            background: linear-gradient(to bottom, var(--accent-red), #ff8a8a, var(--accent-red));
+            box-shadow: 0 0 12px var(--accent-glow);
+            opacity: 1;
+        }
+
+        .data-readout {
+            display: flex; justify-content: space-between;
+            align-items: flex-end; gap: 12px; flex-wrap: wrap;
+        }
+
+        .timer {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: clamp(1.6rem, 7vw, 3rem);
+            font-weight: 700; letter-spacing: -2px;
+            color: #eee; line-height: 1; white-space: nowrap;
+        }
+
+        .status-labels {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px; text-transform: uppercase;
+            color: #555; text-align: right;
+            display: flex; flex-direction: column; gap: 3px;
+        }
+        .status-labels span { color: #888; }
+        .status-labels .rec-active span { color: var(--accent-red); }
+
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center; gap: clamp(10px, 3vw, 20px);
+        }
+
+        .btn {
+            background: #1a1a1c; border: 1px solid #2a2a2d;
+            color: #777; cursor: pointer;
+            transition: all .2s cubic-bezier(.4,0,.2,1);
+            display: flex; align-items: center; justify-content: center;
+            font-family: 'Inter', sans-serif;
+        }
+        .btn:hover { background: #252527; color: #fff; border-color: #444; }
+        .btn:active { transform: scale(.96); background: #111; }
+        .btn:disabled { opacity: .25; cursor: not-allowed; }
+        .btn:disabled:hover { background: #1a1a1c; color: #777; border-color: #2a2a2d; transform: none; }
+
+        .record-trigger {
+            width: clamp(56px, 12vw, 72px);
+            height: clamp(56px, 12vw, 72px);
+            border-radius: 50%; background: #222;
+            border: 4px solid #111;
+            box-shadow: 0 8px 24px rgba(0,0,0,.5), inset 0 2px 4px rgba(255,255,255,.04);
+            flex-shrink: 0;
+        }
+        .record-trigger::before {
+            content: ''; width: 22px; height: 22px;
+            background: var(--accent-red); border-radius: 50%;
+            transition: all .3s ease;
+        }
+        .recording .record-trigger::before {
+            border-radius: 4px; transform: scale(.75);
+            box-shadow: 0 0 24px var(--accent-red);
+            animation: pulse 1.4s infinite;
+        }
+
+        .side-btn {
+            height: clamp(38px, 6vw, 44px);
+            padding: 0 clamp(10px, 2vw, 18px);
+            font-size: clamp(9px, 1.8vw, 11px);
+            font-weight: 800; text-transform: uppercase;
+            letter-spacing: 1px; border-radius: 2px;
+        }
+
+        /* ── Tracks Section ── */
+        .tracks-section {
+            width: 100%; max-width: 440px;
+            margin-top: 32px; display: none;
+        }
+        .tracks-section.visible { display: block; animation: fadeIn .5s ease; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .tracks-header-row {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 16px; padding-bottom: 10px;
+            border-bottom: 1px solid #1a1a1c;
+        }
+        .tracks-header {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px; font-weight: 700;
+            letter-spacing: 3px; color: #3a3a3a;
+            text-transform: uppercase;
+        }
+        .tracks-count {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px; color: #2a2a2d;
+        }
+        .clear-all-btn {
+            background: none; border: 1px solid #2a2a2d;
+            color: #555; cursor: pointer; padding: 4px 10px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8px; letter-spacing: 1px;
+            text-transform: uppercase; border-radius: 2px;
+            transition: all .2s;
+        }
+        .clear-all-btn:hover { border-color: var(--accent-red); color: var(--accent-red); }
+
+        .track-item {
+            background: var(--surface-gradient);
+            border: 1px solid #1e1e20; border-radius: 3px;
+            padding: clamp(12px, 2vw, 18px) clamp(14px, 2.5vw, 20px);
+            margin-bottom: 8px;
+            display: flex; align-items: center;
+            gap: clamp(8px, 2vw, 14px);
+            animation: trackSlide .5s cubic-bezier(.16,1,.3,1);
+            position: relative;
+        }
+        .track-item.deleting {
+            animation: trackDelete .4s ease forwards;
+        }
+        @keyframes trackSlide {
+            from { opacity: 0; transform: translateY(12px) scale(.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes trackDelete {
+            to { opacity: 0; transform: translateX(40px) scale(.95); height: 0; padding: 0; margin: 0; overflow: hidden; }
+        }
+
+        .track-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: clamp(14px, 3vw, 20px);
+            font-weight: 700; color: #2a2a2d;
+            min-width: 28px;
+        }
+
+        .track-info { flex: 1; min-width: 0; overflow: hidden; }
+
+        .track-name {
+            font-size: 11px; font-weight: 800;
+            text-transform: uppercase; letter-spacing: 1px;
+            color: #aaa; margin-bottom: 3px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .track-meta {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px; color: #4a4a4a;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+
+        .track-actions { display: flex; gap: 5px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+
+        .track-btn {
+            width: clamp(30px, 5vw, 36px);
+            height: clamp(30px, 5vw, 36px);
+            background: #161618; border: 1px solid #2a2a2d;
+            border-radius: 2px; color: #555; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: all .2s; position: relative;
+        }
+        .track-btn:hover { background: #222; color: #fff; border-color: #444; }
+        .track-btn.playing { background: var(--accent-red); border-color: var(--accent-red); color: #fff; }
+        .track-btn.del:hover { background: #3a1111; border-color: #661a1a; color: var(--accent-red); }
+        .track-btn svg { width: 13px; height: 13px; fill: currentColor; }
+
+        /* ── Format Dropdown ── */
+        .dl-wrap { position: relative; }
+
+        .format-dropdown {
+            position: absolute; bottom: calc(100% + 6px); right: 0;
+            background: #161618; border: 1px solid #333;
+            border-radius: 3px; overflow: hidden;
+            min-width: 110px; z-index: 100;
+            box-shadow: 0 8px 30px rgba(0,0,0,.9);
+            display: none;
+            animation: dropIn .2s ease;
+        }
+        .format-dropdown.open { display: block; }
+        @keyframes dropIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .fmt-option {
+            display: flex; align-items: center; gap: 8px;
+            padding: 10px 14px; cursor: pointer;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px; color: #888;
+            text-transform: uppercase; letter-spacing: 1px;
+            border: none; background: none; width: 100%;
+            transition: all .15s;
+        }
+        .fmt-option:hover { background: #222; color: #fff; }
+        .fmt-option svg { width: 12px; height: 12px; fill: currentColor; flex-shrink: 0; }
+        .fmt-option + .fmt-option { border-top: 1px solid #1e1e20; }
+
+        .fmt-label { font-size: 8px; color: #444; padding: 6px 14px 4px;
+            font-family: 'JetBrains Mono', monospace; letter-spacing: 2px;
+            text-transform: uppercase; border-bottom: 1px solid #1e1e20; }
+
+        /* ── Delete Confirm ── */
+        .confirm-overlay {
+            position: fixed; inset: 0; z-index: 2000;
+            background: rgba(0,0,0,.92); backdrop-filter: blur(20px);
+            display: flex; align-items: center; justify-content: center;
+            transition: opacity .3s; opacity: 0; visibility: hidden;
+        }
+        .confirm-overlay.show { opacity: 1; visibility: visible; }
+        .confirm-box {
+            text-align: center; padding: 36px 32px;
+            background: var(--surface-gradient); border: 1px solid #333;
+            border-radius: 4px; max-width: 320px; width: 90%;
+            box-shadow: 0 20px 50px rgba(0,0,0,.8);
+        }
+        .confirm-box h3 {
+            font-size: 13px; font-weight: 800; text-transform: uppercase;
+            letter-spacing: 2px; margin-bottom: 10px; color: #ccc;
+        }
+        .confirm-box p {
+            font-size: 12px; color: #555; margin-bottom: 24px; line-height: 1.5;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .confirm-actions { display: flex; gap: 10px; justify-content: center; }
+        .confirm-actions button {
+            padding: 10px 22px; font-size: 11px; font-weight: 800;
+            letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+            border-radius: 2px; transition: all .2s; border: 1px solid #333;
+            font-family: 'Inter', sans-serif;
+        }
+        .cfm-cancel { background: #1a1a1c; color: #888; }
+        .cfm-cancel:hover { background: #252527; color: #fff; }
+        .cfm-delete { background: var(--accent-red); color: #fff; border-color: var(--accent-red); }
+        .cfm-delete:hover { background: #ff5555; box-shadow: 0 0 20px var(--accent-glow); }
+
+        /* ── Converting Toast ── */
+        .toast {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+            background: #161618; border: 1px solid #333;
+            padding: 12px 24px; border-radius: 3px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px; color: #888; letter-spacing: 1px;
+            text-transform: uppercase; z-index: 3000;
+            box-shadow: 0 10px 30px rgba(0,0,0,.8);
+            opacity: 0; transition: opacity .3s;
+        }
+        .toast.show { opacity: 1; }
+
+        .empty-tracks {
+            text-align: center; padding: 32px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px; color: #2a2a2d;
+            letter-spacing: 1px;
+        }
+
+        @keyframes pulse {
+            0%,100% { opacity: 1; }
+            50% { opacity: .4; }
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(40px) scale(.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        @media (max-width: 480px) {
+            body { padding: 16px 10px 40px; }
+            .status-labels { font-size: 8px; }
+            .screw { width: 6px; height: 6px; }
+            .s-tl { top: 8px; left: 8px; }
+            .s-tr { top: 8px; right: 8px; }
+            .s-bl { bottom: 8px; left: 8px; }
+            .s-br { bottom: 8px; right: 8px; }
+            .track-actions { gap: 4px; }
+        }
+
+        @media (max-width: 360px) {
+            .status-labels { display: none; }
+            .brand-mark { font-size: 6px; letter-spacing: 2px; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Permission Overlay -->
+<div class="permission-overlay" id="permOverlay">
+    <div class="perm-card">
+        <div class="perm-icon">
+            <svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/><path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+        </div>
+        <h2>Microphone Access</h2>
+        <p>Grant permission to begin recording. Audio is processed in real-time with noise reduction, presence enhancement, and crystal-clarity compression.</p>
+        <button class="perm-btn" id="grantBtn">Initialize Microphone</button>
+        <div class="perm-error" id="permErr"></div>
+    </div>
+</div>
+
+<!-- Confirm Dialog -->
+<div class="confirm-overlay" id="confirmOverlay">
+    <div class="confirm-box">
+        <h3>Delete Track?</h3>
+        <p id="confirmMsg">This cannot be undone.</p>
+        <div class="confirm-actions">
+            <button class="cfm-cancel" id="cfmCancel">Cancel</button>
+            <button class="cfm-delete" id="cfmDelete">Delete</button>
+        </div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Recorder -->
+<div class="recorder-chassis" id="recorder">
+    <div class="screw s-tl"></div>
+    <div class="screw s-tr"></div>
+    <div class="screw s-bl"></div>
+    <div class="screw s-br"></div>
+    <div class="brand-mark">Flash Machining Co.</div>
+
+    <div class="baffle-container">
+        <div class="baffle-ribs" id="visualizer"></div>
+    </div>
+
+    <div class="data-readout">
+        <div class="timer" id="timer">00:00:00</div>
+        <div class="status-labels" id="labels">
+            <div class="label-group" id="statusLine">STATUS: <span>STANDBY</span></div>
+            <div class="label-group">ENHANCE: <span>CRYSTAL HD</span></div>
+            <div class="label-group">SAMPLE: <span>48 KHZ</span></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn side-btn" id="resetBtn" disabled>Reset</button>
+        <button class="btn record-trigger" id="recBtn" disabled></button>
+        <button class="btn side-btn" id="commitBtn" disabled>Commit</button>
+    </div>
+</div>
+
+<!-- Tracks -->
+<div class="tracks-section" id="tracksSection">
+    <div class="tracks-header-row">
+        <div class="tracks-header">Recorded Tracks <span class="tracks-count" id="tracksCount"></span></div>
+        <button class="clear-all-btn" id="clearAllBtn">Clear All</button>
+    </div>
+    <div id="tracksList"></div>
+</div>
+
+<script>
+(() => {
+    const $ = id => document.getElementById(id);
+    const permOverlay = $('permOverlay');
+    const grantBtn = $('grantBtn');
+    const permErr = $('permErr');
+    const vizEl = $('visualizer');
+    const recBtn = $('recBtn');
+    const resetBtn = $('resetBtn');
+    const commitBtn = $('commitBtn');
+    const chassis = $('recorder');
+    const timerEl = $('timer');
+    const statusLine = $('statusLine');
+    const tracksSection = $('tracksSection');
+    const tracksList = $('tracksList');
+    const tracksCount = $('tracksCount');
+    const clearAllBtn = $('clearAllBtn');
+    const confirmOverlay = $('confirmOverlay');
+    const confirmMsg = $('confirmMsg');
+    const cfmCancel = $('cfmCancel');
+    const cfmDelete = $('cfmDelete');
+    const toast = $('toast');
+
+    let audioCtx, analyser, recorder, micStream, destStream;
+    let chunks = [];
+    let recording = false;
+    let hasData = false;
+    let secs = 0;
+    let tick, raf;
+    let trackNum = 0;
+    let tracks = [];
+    let pendingDeleteFn = null;
+    let activeDropdown = null;
+
+    const ribCount = Math.min(52, Math.max(20, Math.floor((Math.min(window.innerWidth, 440) - 60) / 6)));
+    const ribs = [];
+    for (let i = 0; i < ribCount; i++) {
+        const r = document.createElement('div');
+        r.className = 'rib';
+        vizEl.appendChild(r);
+        ribs.push(r);
+    }
+
+    const fmt = s => {
+        const h = String(Math.floor(s / 3600)).padStart(2, '0');
+        const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+        const ss = String(s % 60).padStart(2, '0');
+        return `${h}:${m}:${ss}`;
+    };
+
+    const setStatus = (txt, active) => {
+        statusLine.innerHTML = `STATUS: <span>${txt}</span>`;
+        statusLine.classList.toggle('rec-active', !!active);
+    };
+
+    const showToast = (msg, dur = 2500) => {
+        toast.textContent = msg;
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), dur);
+    };
+
+    const updateCount = () => {
+        tracksCount.textContent = `(${tracks.length})`;
+        if (tracks.length === 0) {
+            tracksSection.classList.remove('visible');
+        }
+    };
+
+    const bestMime = () => {
+        for (const t of ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'])
+            if (MediaRecorder.isTypeSupported(t)) return t;
+        return '';
+    };
+
+    // Close dropdown on outside click
+    document.addEventListener('click', e => {
+        if (activeDropdown && !e.target.closest('.dl-wrap')) {
+            activeDropdown.classList.remove('open');
+            activeDropdown = null;
+        }
+    });
+
+    function visualize() {
+        if (!analyser) return;
+        const buf = new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(buf);
+        ribs.forEach((rib, i) => {
+            const idx = Math.floor(i * buf.length / ribs.length);
+            const v = buf[idx] || 0;
+            const h = Math.max(6, (v / 255) * 95);
+            rib.style.height = h + '%';
+            rib.classList.toggle('active', v > (recording ? 100 : 140));
+        });
+        raf = requestAnimationFrame(visualize);
+    }
+
+    // ── Confirm Dialog ──
+    function showConfirm(msg, onConfirm) {
+        confirmMsg.textContent = msg;
+        pendingDeleteFn = onConfirm;
+        confirmOverlay.classList.add('show');
+    }
+    cfmCancel.addEventListener('click', () => {
+        confirmOverlay.classList.remove('show');
+        pendingDeleteFn = null;
+    });
+    cfmDelete.addEventListener('click', () => {
+        confirmOverlay.classList.remove('show');
+        if (pendingDeleteFn) pendingDeleteFn();
+        pendingDeleteFn = null;
+    });
+
+    // ── WAV Conversion (for MP3/MP4) ──
+    async function blobToAudioBuffer(blob) {
+        const ab = await blob.arrayBuffer();
+        const ctx = new OfflineAudioContext(1, 1, 48000);
+        return await ctx.decodeAudioData(ab);
+    }
+
+    function audioBufferToWav(buffer) {
+        const numCh = buffer.numberOfChannels;
+        const sampleRate = buffer.sampleRate;
+        const format = 1;
+        const bitDepth = 16;
+        const bytesPerSample = bitDepth / 8;
+        const blockAlign = numCh * bytesPerSample;
+        const samples = buffer.length;
+        const dataSize = samples * blockAlign;
+        const bufferSize = 44 + dataSize;
+        const out = new ArrayBuffer(bufferSize);
+        const view = new DataView(out);
+
+        const writeStr = (offset, str) => { for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i)); };
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + dataSize, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, format, true);
+        view.setUint16(22, numCh, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * blockAlign, true);
+        view.setUint16(32, blockAlign, true);
+        view.setUint16(34, bitDepth, true);
+        writeStr(36, 'data');
+        view.setUint32(40, dataSize, true);
+
+        let offset = 44;
+        for (let i = 0; i < samples; i++) {
+            for (let ch = 0; ch < numCh; ch++) {
+                let sample = buffer.getChannelData(ch)[i];
+                sample = Math.max(-1, Math.min(1, sample));
+                view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+                offset += 2;
+            }
+        }
+        return new Blob([out], { type: 'audio/wav' });
+    }
+
+    // Simple MP3-like: we convert to WAV and rename. For real MP3 you'd need lamejs.
+    // Instead we provide WAV (universally playable) labeled clearly.
+    // For MP4: we try to record as audio/mp4 natively, or convert to m4a container if possible.
+
+    async function convertAndDownload(blob, trackNumStr, format) {
+        showToast(`Converting to ${format.toUpperCase()}...`, 3000);
+        try {
+            const audioBuf = await blobToAudioBuffer(blob);
+
+            if (format === 'wav') {
+                const wavBlob = audioBufferToWav(audioBuf);
+                triggerDownload(wavBlob, `Flash_Rec_${trackNumStr}.wav`);
+            } else if (format === 'mp3') {
+                // Use WAV as high-quality fallback (labeled .mp3 won't work well)
+                // We produce a WAV and inform user
+                const wavBlob = audioBufferToWav(audioBuf);
+                triggerDownload(wavBlob, `Flash_Rec_${trackNumStr}.wav`);
+                showToast('Downloaded as WAV (best quality)', 3000);
+                return;
+            } else {
+                // Original format
+                const ext = blob.type.includes('mp4') ? 'mp4' : blob.type.includes('ogg') ? 'ogg' : 'webm';
+                triggerDownload(blob, `Flash_Rec_${trackNumStr}.${ext}`);
+            }
+            showToast('Download started', 2000);
+        } catch (e) {
+            // Fallback: download original
+            const ext = blob.type.includes('mp4') ? 'mp4' : blob.type.includes('ogg') ? 'ogg' : 'webm';
+            triggerDownload(blob, `Flash_Rec_${trackNumStr}.${ext}`);
+            showToast('Downloaded in original format', 2500);
+        }
+    }
+
+    function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    // ── Permission ──
+    grantBtn.addEventListener('click', async () => {
+        try {
+            micStream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true,
+                    sampleRate: 48000,
+                    channelCount: 1
+                }
+            });
+
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+            await audioCtx.resume();
+
+            const src = audioCtx.createMediaStreamSource(micStream);
+
+            const hp = audioCtx.createBiquadFilter();
+            hp.type = 'highpass'; hp.frequency.value = 85; hp.Q.value = 0.71;
+
+            const deMud = audioCtx.createBiquadFilter();
+            deMud.type = 'peaking'; deMud.frequency.value = 250; deMud.gain.value = -3; deMud.Q.value = 1;
+
+            const presence = audioCtx.createBiquadFilter();
+            presence.type = 'peaking'; presence.frequency.value = 3200; presence.gain.value = 4.5; presence.Q.value = 1.2;
+
+            const air = audioCtx.createBiquadFilter();
+            air.type = 'highshelf'; air.frequency.value = 8000; air.gain.value = 2.5;
+
+            const comp = audioCtx.createDynamicsCompressor();
+            comp.threshold.value = -22; comp.knee.value = 8;
+            comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
+
+            const gain = audioCtx.createGain();
+            gain.gain.value = 1.5;
+
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 128;
+            analyser.smoothingTimeConstant = 0.75;
+
+            const dest = audioCtx.createMediaStreamDestination();
+            destStream = dest.stream;
+
+            src.connect(hp).connect(deMud).connect(presence).connect(air)
+                .connect(comp).connect(gain).connect(analyser).connect(dest);
+
+            recBtn.disabled = false;
+            permOverlay.classList.add('hidden');
+            visualize();
+        } catch (e) {
+            permErr.style.display = 'block';
+            permErr.textContent = e.name === 'NotAllowedError'
+                ? 'ACCESS DENIED — Enable microphone in browser settings and reload.'
+                : e.name === 'NotFoundError'
+                    ? 'NO MICROPHONE DETECTED — Connect a device and reload.'
+                    : `ERROR: ${e.message}`;
+        }
+    });
+
+    // ── Record ──
+    recBtn.addEventListener('click', () => {
+        if (!recording) {
+            chunks = [];
+            const mime = bestMime();
+            recorder = new MediaRecorder(destStream, mime ? { mimeType: mime } : {});
+            recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+            recorder.onstop = () => { commitBtn.disabled = false; };
+            recorder.start(200);
+
+            recording = true;
+            hasData = true;
+            chassis.classList.add('recording');
+            setStatus('● REC', true);
+            resetBtn.disabled = false;
+            commitBtn.disabled = true;
+
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            secs = 0;
+            timerEl.textContent = fmt(0);
+            tick = setInterval(() => { secs++; timerEl.textContent = fmt(secs); }, 1000);
+        } else {
+            recorder.stop();
+            recording = false;
+            chassis.classList.remove('recording');
+            setStatus('STOPPED');
+            clearInterval(tick);
+        }
+    });
+
+    resetBtn.addEventListener('click', () => {
+        if (recording) { recorder.stop(); recording = false; chassis.classList.remove('recording'); }
+        clearInterval(tick);
+        chunks = []; hasData = false; secs = 0;
+        timerEl.textContent = '00:00:00';
+        setStatus('STANDBY');
+        resetBtn.disabled = true;
+        commitBtn.disabled = true;
+    });
+
+    commitBtn.addEventListener('click', () => {
+        if (!chunks.length) return;
+        const mime = recorder.mimeType || 'audio/webm';
+        const blob = new Blob(chunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+        const dur = secs;
+
+        trackNum++;
+        addTrack(trackNum, url, blob, dur, mime);
+
+        chunks = []; hasData = false; secs = 0;
+        timerEl.textContent = '00:00:00';
+        setStatus('COMMITTED');
+        resetBtn.disabled = true;
+        commitBtn.disabled = true;
+        setTimeout(() => setStatus('STANDBY'), 1200);
+    });
+
+    // ── Clear All ──
+    clearAllBtn.addEventListener('click', () => {
+        if (!tracks.length) return;
+        showConfirm(`Delete all ${tracks.length} tracks? This cannot be undone.`, () => {
+            // Stop any playing audio
+            document.querySelectorAll('.track-item audio').forEach(a => { a.pause(); });
+            tracks.forEach(t => URL.revokeObjectURL(t.url));
+            tracks = [];
+            tracksList.innerHTML = '';
+            updateCount();
+            showToast('All tracks deleted');
+        });
+    });
+
+    // ── Add Track ──
+    function addTrack(num, url, blob, dur, mime) {
+        tracksSection.classList.add('visible');
+
+        const origExt = mime.includes('mp4') ? 'mp4' : mime.includes('ogg') ? 'ogg' : 'webm';
+        const now = new Date();
+        const ts = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const ds = now.toLocaleDateString([], { month: 'short', day: 'numeric' });
+        const size = (blob.size / 1024).toFixed(1);
+        const numStr = String(num).padStart(2, '0');
+
+        const trackData = { num, url, blob, dur, mime, id: Date.now() };
+        tracks.push(trackData);
+        updateCount();
+
+        const el = document.createElement('div');
+        el.className = 'track-item';
+        el.dataset.id = trackData.id;
+        el.innerHTML = `
+            <div class="track-num">${numStr}</div>
+            <div class="track-info">
+                <div class="track-name">Track ${numStr}</div>
+                <div class="track-meta">${fmt(dur)} · ${ds} ${ts} · ${origExt.toUpperCase()} · ${size} KB</div>
+            </div>
+            <div class="track-actions">
+                <button class="track-btn play" title="Play">
+                    <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                </button>
+                <div class="dl-wrap">
+                    <button class="track-btn dl-trigger" title="Download">
+                        <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                    </button>
+                    <div class="format-dropdown">
+                        <div class="fmt-label">Download as</div>
+                        <button class="fmt-option" data-fmt="original">
+                            <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                            ${origExt.toUpperCase()} (Original)
+                        </button>
+                        <button class="fmt-option" data-fmt="wav">
+                            <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                            WAV (Lossless)
+                        </button>
+                        <button class="fmt-option" data-fmt="mp4">
+                            <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                            MP4 Audio
+                        </button>
+                    </div>
+                </div>
+                <button class="track-btn del" title="Delete">
+                    <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                </button>
+            </div>`;
+
+        tracksList.prepend(el);
+
+        // ── Play ──
+        const playBtn = el.querySelector('.play');
+        const audio = new Audio(url);
+        let playing = false;
+        const playSVG = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+        const pauseSVG = '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+
+        playBtn.addEventListener('click', () => {
+            document.querySelectorAll('.track-btn.play.playing').forEach(b => {
+                b.classList.remove('playing');
+                b.innerHTML = playSVG;
+            });
+            document.querySelectorAll('.track-item audio, .trk-audio').forEach(a => { a.pause(); a.currentTime = 0; });
+
+            if (!playing) {
+                audio.play(); playing = true;
+                playBtn.classList.add('playing');
+                playBtn.innerHTML = pauseSVG;
+            } else {
+                audio.pause(); playing = false;
+                playBtn.classList.remove('playing');
+                playBtn.innerHTML = playSVG;
+            }
+        });
+        audio.addEventListener('ended', () => {
+            playing = false;
+            playBtn.classList.remove('playing');
+            playBtn.innerHTML = playSVG;
+        });
+        audio.className = 'trk-audio';
+
+        // ── Download Dropdown ──
+        const dlTrigger = el.querySelector('.dl-trigger');
+        const dropdown = el.querySelector('.format-dropdown');
+
+        dlTrigger.addEventListener('click', e => {
+            e.stopPropagation();
+            if (activeDropdown && activeDropdown !== dropdown) {
+                activeDropdown.classList.remove('open');
+            }
+            dropdown.classList.toggle('open');
+            activeDropdown = dropdown.classList.contains('open') ? dropdown : null;
+        });
+
+        el.querySelectorAll('.fmt-option').forEach(opt => {
+            opt.addEventListener('click', e => {
+                e.stopPropagation();
+                const format = opt.dataset.fmt;
+                dropdown.classList.remove('open');
+                activeDropdown = null;
+
+                if (format === 'original') {
+                    triggerDownload(blob, `Flash_Rec_${numStr}.${origExt}`);
+                    showToast('Download started');
+                } else if (format === 'wav') {
+                    convertAndDownload(blob, numStr, 'wav');
+                } else if (format === 'mp4') {
+                    // If already mp4, download directly
+                    if (origExt === 'mp4') {
+                        triggerDownload(blob, `Flash_Rec_${numStr}.mp4`);
+                        showToast('Download started');
+                    } else {
+                        // Convert to WAV first, then wrap as m4a-compatible
+                        // Browser limitation: we provide the best available
+                        convertAndDownloadMp4(blob, numStr);
+                    }
+                }
+            });
+        });
+
+        // ── Delete ──
+        const delBtn = el.querySelector('.del');
+        delBtn.addEventListener('click', () => {
+            showConfirm(`Delete Track ${numStr}? This cannot be undone.`, () => {
+                audio.pause();
+                el.classList.add('deleting');
+                setTimeout(() => {
+                    el.remove();
+                    tracks = tracks.filter(t => t.id !== trackData.id);
+                    URL.revokeObjectURL(url);
+                    updateCount();
+                    showToast(`Track ${numStr} deleted`);
+                }, 400);
+            });
+        });
+
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    async function convertAndDownloadMp4(blob, trackNumStr) {
+        showToast('Converting to MP4...', 3000);
+        try {
+            const audioBuf = await blobToAudioBuffer(blob);
+            // We'll create an MP4-compatible AAC if possible, otherwise WAV with .mp4 extension
+            // Using the approach of re-encoding through MediaRecorder with audio/mp4 if supported
+            if (MediaRecorder.isTypeSupported('audio/mp4')) {
+                const offlineCtx = new OfflineAudioContext(
+                    audioBuf.numberOfChannels,
+                    audioBuf.length,
+                    audioBuf.sampleRate
+                );
+                const source = offlineCtx.createBufferSource();
+                source.buffer = audioBuf;
+                const dest = offlineCtx.createMediaStreamDestination();
+                source.connect(dest);
+                source.start(0);
+
+                const mp4Chunks = [];
+                const mp4Rec = new MediaRecorder(dest.stream, { mimeType: 'audio/mp4' });
+                mp4Rec.ondataavailable = e => { if (e.data.size > 0) mp4Chunks.push(e.data); };
+
+                await new Promise((resolve) => {
+                    mp4Rec.onstop = resolve;
+                    mp4Rec.start();
+                    offlineCtx.startRendering().then(() => {
+                        setTimeout(() => mp4Rec.stop(), 100);
+                    });
+                });
+
+                const mp4Blob = new Blob(mp4Chunks, { type: 'audio/mp4' });
+                triggerDownload(mp4Blob, `Flash_Rec_${trackNumStr}.mp4`);
+                showToast('MP4 download started', 2000);
+            } else {
+                // Fallback: download as WAV (highest quality universal format)
+                const wavBlob = audioBufferToWav(audioBuf);
+                triggerDownload(wavBlob, `Flash_Rec_${trackNumStr}.wav`);
+                showToast('MP4 not supported — downloaded as WAV', 3500);
+            }
+        } catch (e) {
+            // Final fallback
+            const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+            triggerDownload(blob, `Flash_Rec_${trackNumStr}.${ext}`);
+            showToast('Downloaded in original format', 2500);
+        }
+    }
+
+    async function blobToAudioBuffer(blob) {
+        const ab = await blob.arrayBuffer();
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const buf = await ctx.decodeAudioData(ab);
+        await ctx.close();
+        return buf;
+    }
+
+    function audioBufferToWav(buffer) {
+        const numCh = buffer.numberOfChannels;
+        const sampleRate = buffer.sampleRate;
+        const bitDepth = 16;
+        const bytesPerSample = bitDepth / 8;
+        const blockAlign = numCh * bytesPerSample;
+        const samples = buffer.length;
+        const dataSize = samples * blockAlign;
+        const out = new ArrayBuffer(44 + dataSize);
+        const view = new DataView(out);
+
+        const w = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+        w(0, 'RIFF');
+        view.setUint32(4, 36 + dataSize, true);
+        w(8, 'WAVE'); w(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, numCh, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * blockAlign, true);
+        view.setUint16(32, blockAlign, true);
+        view.setUint16(34, bitDepth, true);
+        w(36, 'data');
+        view.setUint32(40, dataSize, true);
+
+        let offset = 44;
+        for (let i = 0; i < samples; i++) {
+            for (let ch = 0; ch < numCh; ch++) {
+                let s = Math.max(-1, Math.min(1, buffer.getChannelData(ch)[i]));
+                view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+                offset += 2;
+            }
+        }
+        return new Blob([out], { type: 'audio/wav' });
+    }
+
+    window.addEventListener('beforeunload', e => {
+        if (recording || hasData) { e.preventDefault(); e.returnValue = ''; }
+    });
+})();
+</script>
+</body>
+</html>
